@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Habit Quest</title>
+<style>
+  body { margin:0; font-family: -apple-system, Arial, sans-serif; background:#f4f4f4; }
+  .container { max-width:700px; margin:auto; padding:16px; }
+  h1 { text-align:center; }
+  .top { display:flex; justify-content:flex-end; margin-bottom:10px; }
+  button { cursor:pointer; border:none; border-radius:8px; padding:10px; }
+  .menu { position:relative; }
+  .menu button { background:#222; color:#fff; }
+  .dropdown { display:none; position:absolute; right:0; top:45px; background:#fff; border:1px solid #ddd; border-radius:8px; }
+  .dropdown button { width:180px; background:#fff; text-align:left; }
+  .box { background:#fff; padding:12px; border-radius:12px; margin-bottom:10px; }
+  .habit { display:flex; justify-content:space-between; gap:10px; }
+  .habit.completed { opacity:.4; }
+  .actions { display:flex; flex-direction:column; gap:10px; }
+  .actions button { font-size:20px; background:none; }
+  .delete { color:red; }
+  progress { width:100%; }
+  .empty { text-align:center; color:gray; margin-top:100px; }
+  .modal, .quote { display:none; position:fixed; inset:0; background:rgba(0,0,0,.6); align-items:center; justify-content:center; }
+  .modal-content { background:#fff; padding:20px; border-radius:12px; width:90%; max-width:400px; }
+  input { width:100%; padding:8px; margin-bottom:10px; }
+  .quote-box { color:#fff; text-align:center; padding:20px; }
+</style>
+</head>
+
+<body>
+<div class="container">
+
+<h1>Habit Quest</h1>
+
+<div class="top">
+  <div class="menu">
+    <button onclick="toggleMenu()">☰</button>
+    <div class="dropdown" id="menu">
+      <button onclick="openHabit()">Add Habit</button>
+      <button onclick="openQuote()">Add Quote</button>
+    </div>
+  </div>
+</div>
+
+<div id="progressBox"></div>
+<div id="habitList"></div>
+
+<div class="empty" id="emptyMsg">
+  Add a habit and improve step by step
+</div>
+
+</div>
+
+<!-- Add Habit Modal -->
+<div class="modal" id="habitModal">
+  <div class="modal-content">
+    <h3>New Habit</h3>
+    <input id="name" placeholder="Habit name">
+    <input id="pDays" type="number" placeholder="Practice times">
+    <input id="tDays" type="number" placeholder="Out of days">
+    <input id="imp" type="number" placeholder="Importance (1-10)">
+    <button onclick="saveHabit()">Save</button>
+    <button onclick="closeModal()">Cancel</button>
+  </div>
+</div>
+
+<!-- Add Quote Modal -->
+<div class="modal" id="quoteModal">
+  <div class="modal-content">
+    <h3>Add Quote</h3>
+    <input id="qText" placeholder="Quote">
+    <input id="qAuthor" placeholder="Author">
+    <button onclick="saveQuote()">Save</button>
+    <button onclick="closeModal()">Cancel</button>
+  </div>
+</div>
+
+<!-- Quote Screen -->
+<div class="quote" id="quoteScreen">
+  <div class="quote-box">
+    <h2 id="quoteText"></h2>
+    <p id="quoteAuthor"></p>
+    <button onclick="closeQuote()">Continue</button>
+  </div>
+</div>
+
+<script>
+let habits = JSON.parse(localStorage.getItem("habits")||"[]");
+let quotes = JSON.parse(localStorage.getItem("quotes")||"[]");
+
+function today(){ return new Date().toISOString().slice(0,10); }
+
+function toggleMenu(){
+  let m = document.getElementById("menu");
+  m.style.display = m.style.display==="block"?"none":"block";
+}
+
+function openHabit(){ document.getElementById("habitModal").style.display="flex"; }
+function openQuote(){ document.getElementById("quoteModal").style.display="flex"; }
+function closeModal(){ document.querySelectorAll(".modal").forEach(m=>m.style.display="none"); }
+
+function saveHabit(){
+  let name = document.getElementById("name").value.trim();
+  let p = +document.getElementById("pDays").value||1;
+  let t = +document.getElementById("tDays").value||1;
+  let imp = +document.getElementById("imp").value||5;
+
+  if(!name) return;
+
+  habits.push({
+    id:Date.now(),
+    name,
+    completed:[],
+    created:today(),
+    freqStart:today(),
+    pDays:p,
+    tDays:t,
+    imp
+  });
+
+  persist();
+  closeModal();
+  render();
+}
+
+function saveQuote(){
+  let q = document.getElementById("qText").value;
+  let a = document.getElementById("qAuthor").value||"Unknown";
+  if(!q) return;
+  quotes.push({q,a});
+  localStorage.setItem("quotes",JSON.stringify(quotes));
+  closeModal();
+}
+
+function toggle(i){
+  let d = today();
+  let h = habits[i];
+  let idx = h.completed.indexOf(d);
+  if(idx>=0) h.completed.splice(idx,1);
+  else h.completed.push(d);
+  persist();
+  checkQuote();
+  render();
+}
+
+function del(i){
+  habits.splice(i,1);
+  persist();
+  render();
+}
+
+function persist(){
+  localStorage.setItem("habits",JSON.stringify(habits));
+}
+
+function progress(){
+  let total = habits.reduce((a,h)=>a+h.imp,0);
+  let done = habits.reduce((a,h)=>a+(h.completed.includes(today())?h.imp:0),0);
+  return total?done/total:0;
+}
+
+function render(){
+  let list = document.getElementById("habitList");
+  let empty = document.getElementById("emptyMsg");
+  let pBox = document.getElementById("progressBox");
+
+  list.innerHTML="";
+  if(habits.length===0){ empty.style.display="block"; pBox.innerHTML=""; return;}
+  empty.style.display="none";
+
+  let p = progress();
+  pBox.innerHTML = `<div class="box">
+    <b>Today's Progress: ${Math.floor(p*100)}%</b>
+    <progress value="${p}" max="1"></progress>
+  </div>`;
+
+  habits.sort((a,b)=>a.completed.includes(today()) - b.completed.includes(today()));
+
+  habits.forEach((h,i)=>{
+    let done = h.completed.includes(today());
+    let el = document.createElement("div");
+    el.className="box habit"+(done?" completed":"");
+    el.innerHTML = `
+      <div>
+        <b>${h.name}</b><br>
+        ${done?"Completed":"Not completed"}<br>
+        ${h.pDays} times / ${h.tDays} days<br>
+        Importance ${h.imp}
+      </div>
+      <div class="actions">
+        <button onclick="toggle(${i})">${done?"✔":"○"}</button>
+        <button class="delete" onclick="del(${i})">🗑</button>
+      </div>`;
+    list.appendChild(el);
+  });
+}
+
+function checkQuote(){
+  let p = Math.floor(progress()*100);
+  if(p%10===0 && p!==0){
+    let all = quotes.length?quotes:[
+      {q:"Keep going.",a:"Unknown"},
+      {q:"Discipline beats motivation.",a:"Unknown"}
+    ];
+    let r = all[Math.floor(Math.random()*all.length)];
+    document.getElementById("quoteText").innerText=r.q;
+    document.getElementById("quoteAuthor").innerText="— "+r.a;
+    document.getElementById("quoteScreen").style.display="flex";
+  }
+}
+
+function closeQuote(){ document.getElementById("quoteScreen").style.display="none"; }
+
+render();
+</script>
+</body>
+</html>
